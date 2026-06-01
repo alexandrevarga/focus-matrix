@@ -1,0 +1,12 @@
+{
+  "name": "Focus Matrix",
+  "description": "Declarative Run-or-Raise and Workspace Auto-Move matrix.",
+  "uuid": "focus-matrix@alexandrevarga.github.io",
+  "shell-version": [
+    "45",
+    "46",
+    "47",
+    "50"
+  ],
+  "url": "https://github.com/alexandrevarga/focus-matrix"
+}
