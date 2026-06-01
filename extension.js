@@ -57,8 +57,37 @@ export default class FocusMatrixExtension {
     }
 
     _onWindowCreated(window) {
-        const appId = window.get_wm_class() || window.get_wm_class_instance();
-        // DEBUG: console.log(`[Focus Matrix] New window detected: ${appId}`);
-        // TODO: Apply workspace routing logic based on JSON matrix
+        // Wait until the next idle loop so WindowTracker has time to identify the app
+        GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            if (!window || window.is_destroyed()) return GLib.SOURCE_REMOVE;
+
+            const tracker = Shell.WindowTracker.get_default();
+            const app = tracker.get_window_app(window);
+            const appId = app ? app.get_id() : (window.get_wm_class() || "");
+            
+            if (!appId) return GLib.SOURCE_REMOVE;
+
+            const rule = this._matrixConfig.rules?.find(r => 
+                r.app_id.toLowerCase() === appId.toLowerCase() || 
+                appId.toLowerCase().includes(r.app_id.replace('.desktop', '').toLowerCase())
+            );
+
+            if (rule && rule.workspace) {
+                const targetIndex = rule.workspace - 1; // GNOME is 0-indexed
+                const workspaceManager = global.workspace_manager;
+                
+                // Ensure the workspace exists (handling GNOME dynamic workspaces)
+                while (workspaceManager.n_workspaces <= targetIndex) {
+                    workspaceManager.append_new_workspace(false, global.get_current_time());
+                }
+
+                const targetWorkspace = workspaceManager.get_workspace_by_index(targetIndex);
+                if (targetWorkspace && window.get_workspace() !== targetWorkspace) {
+                    window.change_workspace(targetWorkspace);
+                    console.log(`[Focus Matrix] Auto-Moved ${appId} to workspace ${rule.workspace}`);
+                }
+            }
+            return GLib.SOURCE_REMOVE;
+        });
     }
 }
