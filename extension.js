@@ -3,7 +3,6 @@ import Shell from 'gi://Shell';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 export default class FocusMatrixExtension {
     constructor() {
@@ -18,11 +17,6 @@ export default class FocusMatrixExtension {
         this._appSignals = new Map();
         this._keyGrabbers = new Map();
         
-        // Dynamic Workspace Sanity Hack (Prevent GC of empty intermediate workspaces)
-        this._injectionManager = new InjectionManager();
-        this._injectionManager.overrideMethod(Main.wm._workspaceTracker, '_checkWorkspaces',
-            originalMethod => this._getCheckWorkspaceOverride(originalMethod));
-        
         this._loadConfig();
 
         // Phase 1: Auto-Move using Shell.App 'windows-changed' signal
@@ -35,9 +29,6 @@ export default class FocusMatrixExtension {
     disable() {
         console.log('[Focus Matrix] Shutting down...');
         
-        this._injectionManager.clear();
-        this._injectionManager = null;
-        
         for (const [app, signalId] of this._appSignals.entries()) {
             app.disconnect(signalId);
         }
@@ -45,30 +36,6 @@ export default class FocusMatrixExtension {
         this._appSystem = null;
         
         this._teardownRunOrRaise();
-    }
-
-    _getCheckWorkspaceOverride(originalMethod) {
-        /* eslint-disable no-invalid-this */
-        return function () {
-            const keepAliveWorkspaces = [];
-            let foundNonEmpty = false;
-            for (let i = this._workspaces.length - 1; i >= 0; i--) {
-                if (!foundNonEmpty) {
-                    foundNonEmpty = this._workspaces[i].list_windows().some(
-                        w => !w.is_on_all_workspaces());
-                } else if (!this._workspaces[i]._keepAliveId) {
-                    keepAliveWorkspaces.push(this._workspaces[i]);
-                }
-            }
-
-            // make sure the original method only removes empty workspaces at the end
-            keepAliveWorkspaces.forEach(ws => (ws._keepAliveId = 1));
-            originalMethod.call(this);
-            keepAliveWorkspaces.forEach(ws => delete ws._keepAliveId);
-
-            return false;
-        };
-        /* eslint-enable no-invalid-this */
     }
 
     _setupRunOrRaise() {
@@ -192,9 +159,16 @@ export default class FocusMatrixExtension {
         const targetIndex = targetWorkspaceIndex - 1; // JSON is 1-indexed, GNOME is 0-indexed
         const workspaceManager = global.workspace_manager;
         
-        // Ensure the workspace exists (handling GNOME dynamic workspaces)
-        while (workspaceManager.n_workspaces <= targetIndex) {
+        // Ensure the workspace exists (Safe bounded loop to prevent 100% CPU lockup)
+        let attempts = 0;
+        while (workspaceManager.n_workspaces <= targetIndex && attempts < 20) {
+            const prevCount = workspaceManager.n_workspaces;
             workspaceManager.append_new_workspace(false, global.get_current_time());
+            attempts++;
+            if (workspaceManager.n_workspaces === prevCount) {
+                console.warn(`[Focus Matrix] Fatal: GNOME refused to create workspace. Breaking loop.`);
+                break;
+            }
         }
 
         const targetWorkspace = workspaceManager.get_workspace_by_index(targetIndex);
