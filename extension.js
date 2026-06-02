@@ -46,9 +46,9 @@ export default class FocusMatrixExtension {
             
             const actionId = global.display.grab_accelerator(rule.keybind, Meta.KeyBindingFlags.NONE);
             if (actionId === Meta.KeyBindingAction.NONE) {
-                const errorMsg = `Não foi possível alocar '${rule.keybind}' para o app ${rule.app_id}. O sistema já está usando esse atalho.`;
+                const errorMsg = `Failed to grab '${rule.keybind}' for ${rule.app_id}. The system or another extension might already be using this shortcut.`;
                 console.error(`[Focus Matrix] ${errorMsg}`);
-                Main.notify('Focus Matrix: Conflito de Atalho', errorMsg);
+                Main.notify('Focus Matrix: Shortcut Collision', errorMsg);
                 return;
             }
             
