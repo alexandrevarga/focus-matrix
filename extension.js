@@ -141,7 +141,9 @@ export default class FocusMatrixExtension {
                 const addedWindows = newWindows.filter(w => !currentWindows.includes(w));
                 
                 addedWindows.forEach(window => {
-                    this._moveWindow(window, rule.workspace);
+                    if (rule.workspace) {
+                        this._moveWindow(window, rule.workspace);
+                    }
                 });
                 
                 // Update our state
